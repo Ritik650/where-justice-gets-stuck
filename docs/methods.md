@@ -81,6 +81,44 @@ Conviction shares are reported by case type only, and include guilty pleas and f
 
 Labels that are not act names ("U/s", "Under") and acts that look like dropdown defaults stay in their own groups, and nothing is forced into a real act. Unit tests pin real labels from the data, including regressions for two rules that once matched far too much.
 
+## The transform layer: dbt and Dagster
+
+`pipeline/load.py` turns the archive into typed Parquet, one file per filing year. From there a dbt project on DuckDB
+([dbt/](../dbt/)) builds everything the analysis reads, in three layers:
+
+| Layer | What it holds | Materialised as |
+|---|---|---|
+| `staging` | One view per source table, columns named and typed; key tables kept as text, as DDL ships them | Views over the Parquet |
+| `intermediate` | The label mappings and the census link, from the Python rules in `mappings.py` and `standardize.py` (dbt Python models), and `int_dq_case`, the case table as the rules see it | DuckDB tables; one view |
+| `marts` | `fct_case` (one row per case, no case ID), `dim_district`, `dim_state` and the four `map_*` tables | Parquet: `fact_case/year=YYYY/` and `maps/*.parquet` |
+
+The marts are written back to the paths the Python steps already read, so `analysis.py`, `quality.py`, the Cox model
+and the delay-risk model did not change apart from where they find `fact_case`.
+
+`fct_case` has its own materialization, `parquet_partitions` ([dbt/macros/materializations/](../dbt/macros/materializations/parquet_partitions.sql)).
+dbt-duckdb's `external` materialization first inserts the whole result into a table in the DuckDB file, then copies it
+out with `PARTITION_BY`, which sends every row of a year through one file writer: one year written that way took 114
+seconds, against 29 for a plain `COPY` of the same rows. The custom one runs the model's query once per filing year and
+streams each straight to `fact_case/year=YYYY/data_0.parquet`, as the old Python step did; the timings are in the
+[rebuild log](rebuild_log.md). It also empties the folder first, so a re-run cannot leave an extra file behind to be
+counted twice.
+
+**The rules as tests.** `sql/dq_rules.sql` stays the one place a rule is written. `dbt/generate_dq_tests.py` turns each of
+the 48 into a dbt test that returns the rule's failures, the rows it checked and the rate per million rows. A rule that
+finds nothing passes. One that finds its known, documented failures warns, which is the normal state for the 36 rules
+that describe real gaps in the source. One whose rate rises above its ceiling (`max_rate`, set at 1.5 times the larger of
+the full-data and fixture rates) stops the build, because something in the data or the code has changed. Ten rules find
+nothing in either dataset, such as duplicate case IDs or a state code missing from the key; for those any failure stops
+the build. Guard tests sit beside them: `fct_case` must hold exactly one row per source case in every year (the join
+fan-out check `standardize.py` used to raise), mapping keys must be unique, and every category must be one the rules can
+produce. CI checks that the generated tests match the catalogue, and that dbt and the issue log (`quality.py`) agree on
+every rule's failures and denominator.
+
+**Orchestration.** Dagster ([orchestration/](../orchestration/wjgs_orchestration/definitions.py)) holds the whole graph
+as assets: the archive, the Parquet tables, each dbt model, and each Python step downstream of the models it reads. dbt
+tests appear as asset checks on their models. The archive is a fixed 2010-2018 extract, so nothing is scheduled; the
+`full_build` job runs by hand when code or rules change, and `fixture_build` runs in CI on the synthetic fixture.
+
 ## Checks that caught real errors
 
 Worth knowing about, because each one passed some earlier check:

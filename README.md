@@ -2,7 +2,7 @@
 
 Where and why Indian lower courts are delayed, from **80,935,944 cases** filed 2010-2018, with 2026 pendency for context.
 
-**[Open the live dashboard](https://where-justice-gets-stuck.streamlit.app/)** | [Always-on copy](https://ritik650.github.io/where-justice-gets-stuck/) | [Read the two-page brief](outputs/where_justice_gets_stuck_brief.pdf)
+**[Open the live dashboard](https://where-justice-gets-stuck.streamlit.app/)** | [Always-on copy](https://ritik650.github.io/where-justice-gets-stuck/) | [Read the two-page brief](outputs/where_justice_gets_stuck_brief.pdf) | [One-page findings memo](docs/findings_memo.md) | [dbt lineage docs](https://ritik650.github.io/where-justice-gets-stuck/dbt-docs/)
 
 Indian district and subordinate courts held 4.99 crore pending cases in July 2026. This project finds where those cases stall, using case-level records and a data-quality layer that documents every problem found along the way.
 
@@ -86,7 +86,10 @@ Train / valid / test: 1,554,034 / 506,111 / 548,258 cases, plus 80,357 from 636 
 
 | Deliverable | Where |
 |---|---|
-| DuckDB + Parquet pipeline: loaders, SQL rules, act-name mapping | [pipeline/](pipeline/), [sql/dq_rules.sql](sql/dq_rules.sql) |
+| Data pipeline: raw archive -> typed Parquet -> dbt-duckdb models (staging -> intermediate -> marts) -> Parquet marts, orchestrated with Dagster | [dbt/](dbt/), [orchestration/](orchestration/), [pipeline/](pipeline/) |
+| 48 data-quality rules as dbt tests, plus guard tests on the joins; CI runs them on a synthetic fixture on every push | [sql/dq_rules.sql](sql/dq_rules.sql), [dbt/tests/](dbt/tests/) |
+| dbt lineage docs: every model, column and test, with the graph from raw files to the analysis table | [Open](https://ritik650.github.io/where-justice-gets-stuck/dbt-docs/) |
+| One-page findings memo | [docs/findings_memo.md](docs/findings_memo.md), [PDF](outputs/findings_memo.pdf) |
 | Excel data-quality scorecard, with live formulas | [outputs/data_quality_scorecard.xlsx](outputs/data_quality_scorecard.xlsx) |
 | Streamlit dashboard: findings, district map, state profiles, data-quality explorer, delay-risk model, what-if calculators | [Live](https://where-justice-gets-stuck.streamlit.app/), [dashboard/](dashboard/) |
 | Always-on static copy of the dashboard on GitHub Pages | [Open](https://ritik650.github.io/where-justice-gets-stuck/), [pipeline/build_site.py](pipeline/build_site.py) |
@@ -97,7 +100,7 @@ Train / valid / test: 1,554,034 / 506,111 / 548,258 cases, plus 80,357 from 636 
 
 | Work | What was built | Where |
 |---|---|---|
-| Validation rules | 48 rules across completeness, validity, consistency, uniqueness and linkage; 36 found failures | [sql/dq_rules.sql](sql/dq_rules.sql) |
+| Validation rules | 48 rules across completeness, validity, consistency, uniqueness and linkage; 36 found failures. Each runs as a dbt test that warns on known failures and stops the build above its ceiling | [sql/dq_rules.sql](sql/dq_rules.sql), [dbt/tests/dq/](dbt/tests/dq/) |
 | Standardisation | 17,964 of 29,856 raw act labels mapped to 60 canonical acts, covering 95% of cases with an act record; stages, case types and outcomes too | [pipeline/mappings.py](pipeline/mappings.py), `data/mart/map_*.csv` |
 | Coverage check | Cases by state and year, compared with NJDG: share correlation 0.98 | Coverage sheet in the scorecard, Data quality page |
 | Documentation | Data dictionary and schema diagram of the files as they really are | [docs/data_dictionary.md](docs/data_dictionary.md) |
@@ -122,6 +125,18 @@ python -I pipeline/run_all.py                 # all 81M rows
 python -I pipeline/run_all.py --pilot 01,08   # a trial on Maharashtra and Bihar, in separate folders
 ```
 
+The same steps run as a Dagster asset graph, with the dbt models as assets and the dbt tests as asset checks:
+
+```
+make dagster              # the Dagster UI at http://127.0.0.1:3000; materialise everything, or one asset and what feeds it
+make dagster-fixture      # the fixture_build job, as CI runs it: fixture -> dbt build -> issue log
+make dbt                  # just the dbt build on data/parquet: models, 48 rule tests, guards
+make dbt-fixture          # the same on the synthetic fixture
+make dbt-docs             # the lineage docs, as one page in site/dbt-docs/
+```
+
+The archive is a fixed 2010-2018 extract, so nothing is scheduled: a run starts by hand when code or rules change.
+
 The delay-risk model runs step by step with `make` (GNU make; on Windows, for example `mingw32-make`). Settings such as paths, seed, sample size and horizon are in [config.yaml](config.yaml):
 
 ```
@@ -132,7 +147,7 @@ make lint                   # ruff
 make mlflow                 # load every logged run into MLflow, then: mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
 
-Tests: `pytest tests`. They cover the survival estimator against `lifelines`, the label rules on real labels, the downloader, the Excel formulas against an independent calculation, every dashboard page, and reconciliation of the full build when it is present. For the delay-risk model they check the label's edge cases, that no feature is dated after filing (by rebuilding features with every later event deleted), that splits are disjoint and repeatable, and that the fixture build reproduces its recorded results. GitHub Actions lints, runs the fixture pipeline and runs the tests on every push.
+Tests: `pytest tests`, plus the dbt tests above. They cover the survival estimator against `lifelines`, the label rules on real labels, the downloader, the Excel formulas against an independent calculation, every dashboard page, and reconciliation of the full build when it is present. For the delay-risk model they check the label's edge cases, that no feature is dated after filing (by rebuilding features with every later event deleted), that splits are disjoint and repeatable, and that the fixture build reproduces its recorded results. For the dbt project they check that the rule tests match the catalogue and agree with the issue log on every rule, and that the dates and category lists match the Python code. GitHub Actions lints, runs the fixture pipeline, runs dbt and Dagster on the fixture, builds the lineage docs and runs the tests on every push.
 
 ### Host the dashboard
 
@@ -150,26 +165,36 @@ python -I pipeline/publish_site.py --push   # commits site/ to the gh-pages bran
 ```mermaid
 flowchart LR
     A[DDL archive, 5.1 GB stream] -->|download_ddl| B[CSV archives]
-    B -->|load| C[Typed Parquet]
-    C -->|standardize + mappings| D[fact_case]
-    E[Census 2011 + crosswalk] --> D
+    B -->|load| C[Typed Parquet, one file per filing year]
+    subgraph dbt [dbt-duckdb]
+        C --> S[staging views]
+        S -->|mappings.py rules| M[map_act, map_type, map_purpose, map_disp]
+        E[Census 2011 + crosswalk] --> G2[dim_district, dim_state]
+        S --> D[fct_case, Parquet partitioned by year]
+        M --> D
+        T[48 rule tests + guards] -.-> D
+    end
     D -->|analysis + km| F[Aggregate marts]
     D -->|model| F
-    C -->|quality + dq_rules.sql| F
-    G[NJDG 2026] --> F
+    D -->|quality + dq_rules.sql| F
+    N[NJDG 2026] --> F
     F -->|findings| H[Every number and sentence]
     H --> I[Dashboard]
     H --> J[Two-page brief]
+    H --> J2[One-page memo]
     H --> K[Excel scorecard]
     H --> L[README]
 ```
+
+Dagster runs this graph ([orchestration/](orchestration/wjgs_orchestration/definitions.py)): every dbt model is an asset and every dbt test an asset check, and each Python step is an asset downstream of the models it reads.
 
 ```
 pipeline/
   download_ddl.py   stream the Dropbox archive, keeping only the CSV copies, with CRC checks
   load.py           convert to typed Parquet; drops the linkable case number
   mappings.py       rules that standardise acts, stages, case types and outcomes
-  standardize.py    mapping tables, geography, and the analysis table fact_case
+  standardize.py    mapping and geography rules as pure functions, which dbt's Python models call
+  transform.py      run dbt (build, docs) with the right paths for the full data, a pilot or the fixture
   quality.py        run the rule catalogue; write results, samples and the issue log
   analysis.py       the questions, as small aggregate tables
   km.py             Kaplan-Meier from counts, exact at any scale
@@ -178,8 +203,11 @@ pipeline/
   charts.py         one definition of each chart
   scorecard.py      the Excel workbook
   brief.py          chart images and the two-page PDF
+  memo.py           the one-page findings memo, Markdown and PDF
   run_all.py        everything, in order
-sql/dq_rules.sql    the rule catalogue
+dbt/                staging, intermediate and mart models; tests/dq is generated from sql/dq_rules.sql
+orchestration/      Dagster definitions: assets, asset checks and jobs
+sql/dq_rules.sql    the rule catalogue, with each rule's failure-rate ceiling
 sql/labels.sql      the delay-risk label, its exclusions and censoring rule
 sql/dq_labels.sql   label checks
 sql/features.sql    point-in-time features

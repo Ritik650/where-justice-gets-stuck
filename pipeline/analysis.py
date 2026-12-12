@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import EXTERNAL, MART, PARQUET, connect, pq  # noqa: E402
+from common import EXTERNAL, MART, PARQUET, built, connect, fact_case_sql, pq  # noqa: E402
 from km import summarise  # noqa: E402
 from standardize import ANALYSIS_CUTOFF, COLLECTION_END  # noqa: E402
 
@@ -39,8 +39,8 @@ def save(df: pd.DataFrame, name: str) -> pd.DataFrame:
 
 def base_view(con) -> None:
     """One definition of 'closed', 'open' and 'duration', used by every question."""
-    con.execute(f"CREATE OR REPLACE VIEW dim_district AS SELECT * FROM read_parquet('{pq('maps/dim_district.parquet')}')")
-    con.execute(f"CREATE OR REPLACE VIEW dim_state AS SELECT * FROM read_parquet('{pq('maps/dim_state.parquet')}')")
+    con.execute(f"CREATE OR REPLACE VIEW dim_district AS SELECT * FROM read_parquet('{built('maps/dim_district.parquet')}')")
+    con.execute(f"CREATE OR REPLACE VIEW dim_state AS SELECT * FROM read_parquet('{built('maps/dim_state.parquet')}')")
     con.execute(f"""
         CREATE OR REPLACE VIEW base AS
         WITH f AS (
@@ -68,7 +68,7 @@ def base_view(con) -> None:
                         WHEN type_category IN ('Motor accident claim', 'Family / matrimonial', 'Execution', 'Civil suit',
                                                'Civil misc. / appeal') THEN 'Civil'
                         ELSE 'Unknown' END AS case_family
-            FROM read_parquet('{pq('fact_case/fact_case_*.parquet')}')
+            FROM {fact_case_sql()}
         )
         SELECT *,
                usable AND date_of_decision IS NOT NULL AND date_of_decision <= {CUTOFF} AS closed,

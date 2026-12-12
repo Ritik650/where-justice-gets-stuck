@@ -1,0 +1,25 @@
+# One DuckDB file holds the staging views and intermediate tables; the marts are Parquet files (external).
+# Memory and temp-disk caps match pipeline/common.py, so the full build spills to disk instead of failing.
+# They are config_options, applied once when DuckDB opens the file: dbt-duckdb re-runs `settings` on every new
+# cursor, and DuckDB refuses to set temp_directory again once a query has spilled to it.
+wjgs:
+  target: "{{ env_var('WJGS_TARGET', 'full') }}"
+  outputs:
+    full:
+      type: duckdb
+      path: "{{ env_var('WJGS_DBT_DB', '../data/tmp/wjgs_dbt.duckdb') }}"
+      threads: 2
+      config_options:
+        memory_limit: "{{ env_var('WJGS_MEMORY_LIMIT', '10GB') }}"
+        threads: "{{ env_var('WJGS_THREADS', '12') }}"
+        temp_directory: "{{ env_var('WJGS_TMP', '../data/tmp') }}"
+        max_temp_directory_size: "{{ env_var('WJGS_MAX_TEMP', '6GB') }}"
+        preserve_insertion_order: false
+    fixture:
+      type: duckdb
+      path: "{{ env_var('WJGS_DBT_DB', '../data/fixture/wjgs_dbt.duckdb') }}"
+      threads: 4
+      config_options:
+        memory_limit: "2GB"
+        threads: 2
+        preserve_insertion_order: false

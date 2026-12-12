@@ -8,11 +8,17 @@
 -- sample        Optional query for the issue log, for set rules. {cases_YYYY} names one year's case file.
 -- status        What happens to failing rows: Mitigated (the pipeline handles them), Accepted (a known
 --               limit, documented and reported), or Open (needs a decision or a better source).
+-- max_rate      The failure rate above which the dbt build stops (dbt/generate_dq_tests.py turns each rule into a
+--               dbt test). Below it the test warns, because the failures are known and documented. It is 1.5 times
+--               the larger of the full-data rate and the fixture rate, at least 0.05 points above it, never more
+--               than halfway to 100%, rounded up. 0 means any failure stops the build: rules that find nothing in
+--               either dataset, where a failure would mean the load or a join broke.
 --
 -- Dates: collection_end (2020-12-31) is the latest date any genuine record can carry.
 --        analysis_cutoff (2018-12-31) is the shared date on which every undecided case counts as open.
 
 -- id: C01
+-- max_rate: 0.0042
 -- status: Mitigated
 -- title: Filing date missing
 -- dimension: Completeness
@@ -22,6 +28,7 @@
 date_of_filing IS NULL
 
 -- id: C02
+-- max_rate: 0.0041
 -- status: Accepted
 -- applies_to: decided
 -- title: Decided case with no recorded outcome
@@ -32,6 +39,7 @@ date_of_filing IS NULL
 decided AND disp_group = 'Missing'
 
 -- id: C03
+-- max_rate: 0.059
 -- status: Accepted
 -- title: First hearing date missing
 -- dimension: Completeness
@@ -41,6 +49,7 @@ decided AND disp_group = 'Missing'
 date_first_list IS NULL
 
 -- id: C04
+-- max_rate: 0.011
 -- status: Mitigated
 -- title: Last hearing date missing
 -- dimension: Completeness
@@ -50,6 +59,7 @@ date_first_list IS NULL
 date_last_list IS NULL
 
 -- id: C05
+-- max_rate: 0.023
 -- status: Accepted
 -- applies_to: NOT decided
 -- title: Undecided case with no hearing purpose
@@ -60,6 +70,7 @@ date_last_list IS NULL
 NOT decided AND purpose_name IS NULL
 
 -- id: C06
+-- max_rate: 0
 -- status: Accepted
 -- title: Judge designation missing
 -- dimension: Completeness
@@ -69,6 +80,7 @@ NOT decided AND purpose_name IS NULL
 judge_position IS NULL
 
 -- id: C07
+-- max_rate: 0.74
 -- status: Accepted
 -- title: Petitioner gender not classifiable
 -- dimension: Completeness
@@ -78,6 +90,7 @@ judge_position IS NULL
 coalesce(female_petitioner, -9999) < 0
 
 -- id: C08
+-- max_rate: 0.38
 -- status: Accepted
 -- title: Defendant gender not classifiable
 -- dimension: Completeness
@@ -87,6 +100,7 @@ coalesce(female_petitioner, -9999) < 0
 coalesce(female_defendant, -9999) < 0
 
 -- id: C09
+-- max_rate: 0.78
 -- status: Accepted
 -- title: Petitioner advocate gender not classifiable
 -- dimension: Completeness
@@ -96,6 +110,7 @@ coalesce(female_defendant, -9999) < 0
 coalesce(female_adv_pet, -9999) < 0
 
 -- id: C10
+-- max_rate: 0.94
 -- status: Accepted
 -- title: Defendant advocate gender not classifiable
 -- dimension: Completeness
@@ -105,6 +120,7 @@ coalesce(female_adv_pet, -9999) < 0
 coalesce(female_adv_def, -9999) < 0
 
 -- id: V01
+-- max_rate: 0.0088
 -- status: Mitigated
 -- applies_to: decided
 -- title: Decision date before filing date
@@ -115,6 +131,7 @@ coalesce(female_adv_def, -9999) < 0
 date_of_decision < date_of_filing
 
 -- id: V02
+-- max_rate: 0
 -- status: Mitigated
 -- title: Filing date outside the file's year
 -- dimension: Validity
@@ -124,6 +141,7 @@ date_of_decision < date_of_filing
 date_part('year', date_of_filing) <> year
 
 -- id: V03
+-- max_rate: 0.0021
 -- status: Mitigated
 -- applies_to: decided
 -- title: Decision dated after data collection ended
@@ -134,6 +152,7 @@ date_part('year', date_of_filing) <> year
 date_of_decision > collection_end
 
 -- id: V04
+-- max_rate: 0.00056
 -- status: Mitigated
 -- title: Date earlier than 1950
 -- dimension: Validity
@@ -143,6 +162,7 @@ date_of_decision > collection_end
 least(date_of_filing, date_of_decision, date_first_list, date_last_list, date_next_list) < DATE '1950-01-01'
 
 -- id: V05
+-- max_rate: 0.00059
 -- status: Mitigated
 -- title: Last or first hearing dated after data collection ended
 -- dimension: Validity
@@ -152,6 +172,7 @@ least(date_of_filing, date_of_decision, date_first_list, date_last_list, date_ne
 (date_last_list > collection_end AND date_last_list <> DATE '5000-01-01') OR date_first_list > collection_end
 
 -- id: V06
+-- max_rate: 0.00075
 -- status: Accepted
 -- title: Next hearing more than five years after data collection ended
 -- dimension: Validity
@@ -161,6 +182,7 @@ least(date_of_filing, date_of_decision, date_first_list, date_last_list, date_ne
 date_next_list > collection_end_plus_5y
 
 -- id: V07
+-- max_rate: 0.0042
 -- status: Mitigated
 -- title: Unparseable date string
 -- dimension: Validity
@@ -170,6 +192,7 @@ date_next_list > collection_end_plus_5y
 date_parse_failures > 0
 
 -- id: V08
+-- max_rate: 0
 -- status: Mitigated
 -- title: Gender code outside the documented values
 -- dimension: Validity
@@ -180,6 +203,7 @@ date_parse_failures > 0
 OR (female_adv_pet NOT IN (-9999, -9998, 0, 1)) OR (female_adv_def NOT IN (-9999, -9998, 0, 1))
 
 -- id: V09
+-- max_rate: 0.031
 -- status: Mitigated
 -- title: Last-hearing date is the placeholder 5000-01-01
 -- dimension: Validity
@@ -189,6 +213,7 @@ OR (female_adv_pet NOT IN (-9999, -9998, 0, 1)) OR (female_adv_def NOT IN (-9999
 date_last_list = DATE '5000-01-01'
 
 -- id: X01
+-- max_rate: 0.0052
 -- status: Accepted
 -- title: First hearing before filing
 -- dimension: Consistency
@@ -198,6 +223,7 @@ date_last_list = DATE '5000-01-01'
 date_first_list < date_of_filing
 
 -- id: X02
+-- max_rate: 0.21
 -- status: Accepted
 -- title: Last hearing before first hearing
 -- dimension: Consistency
@@ -207,6 +233,7 @@ date_first_list < date_of_filing
 date_last_list < date_first_list
 
 -- id: X03
+-- max_rate: 0.016
 -- status: Accepted
 -- applies_to: decided
 -- title: Last hearing after the decision
@@ -217,6 +244,7 @@ date_last_list < date_first_list
 decided AND date_last_list > date_of_decision AND date_last_list <> DATE '5000-01-01'
 
 -- id: X04
+-- max_rate: 0.017
 -- status: Open
 -- applies_to: NOT decided
 -- title: Undecided case with an outcome recorded
@@ -227,6 +255,7 @@ decided AND date_last_list > date_of_decision AND date_last_list <> DATE '5000-0
 NOT decided AND disp_group <> 'Missing'
 
 -- id: X05
+-- max_rate: 0.056
 -- status: Accepted
 -- applies_to: decided
 -- title: Decided case with a later hearing scheduled
@@ -237,6 +266,7 @@ NOT decided AND disp_group <> 'Missing'
 decided AND date_next_list > date_of_decision
 
 -- id: X06
+-- max_rate: 0.0037
 -- status: Open
 -- applies_to: NOT decided
 -- title: Never-decided case with no hearing in the two years before the cut-off
@@ -247,6 +277,7 @@ decided AND date_next_list > date_of_decision
 NOT decided AND date_last_list < cutoff_minus_2y
 
 -- id: X07
+-- max_rate: 0.13
 -- status: Accepted
 -- title: Case-ID year differs from the file year
 -- dimension: Consistency
@@ -256,6 +287,7 @@ NOT decided AND date_last_list < cutoff_minus_2y
 TRY_CAST(right(ddl_case_id, 4) AS INTEGER) <> year
 
 -- id: X08
+-- max_rate: 0.31
 -- status: Accepted
 -- applies_to: decided
 -- title: Closed with a generic label such as 'disposed'
@@ -266,6 +298,7 @@ TRY_CAST(right(ddl_case_id, 4) AS INTEGER) <> year
 decided AND disp_group = 'Generic ''disposed'''
 
 -- id: X09
+-- max_rate: 0.11
 -- status: Mitigated
 -- applies_to: decided
 -- title: Closed by transfer or committal rather than a resolution
@@ -276,6 +309,7 @@ decided AND disp_group = 'Generic ''disposed'''
 decided AND disp_group = 'Transferred / committed'
 
 -- id: X10
+-- max_rate: 0.062
 -- status: Mitigated
 -- applies_to: decided
 -- title: Decided after the 2018 cut-off
@@ -286,6 +320,7 @@ decided AND disp_group = 'Transferred / committed'
 date_of_decision > analysis_cutoff AND date_of_decision <= collection_end
 
 -- id: U01
+-- max_rate: 0
 -- status: Mitigated
 -- title: Duplicate case ID
 -- dimension: Uniqueness
@@ -297,6 +332,7 @@ WITH d AS (SELECT ddl_case_id, count(*) AS n, min(state_code) AS state_code, min
 SELECT state_code, year, sum(n - 1) AS failures FROM d GROUP BY 1, 2
 
 -- id: U02
+-- max_rate: 0.27
 -- sample: SELECT state_code, date_of_filing::VARCHAR AS filed, count(*) AS identical_rows, min(ddl_case_id) AS first_id, max(ddl_case_id) AS last_id FROM read_parquet('{cases_2018}') GROUP BY state_code, dist_code, court_no, judge_position, type_name, purpose_name, disp_name, date_of_filing, date_of_decision, date_first_list, date_last_list, date_next_list, female_petitioner, female_defendant, female_adv_pet, female_adv_def HAVING count(*) > 1 ORDER BY 3 DESC LIMIT 3
 -- status: Accepted
 -- title: Rows identical on every field except the ID
@@ -316,6 +352,7 @@ WITH g AS (
 SELECT state_code, year, sum(n - 1) AS failures FROM g GROUP BY 1, 2
 
 -- id: L01
+-- max_rate: 0
 -- status: Mitigated
 -- title: State code absent from the state key
 -- dimension: Linkage
@@ -327,6 +364,7 @@ FROM fact f ANTI JOIN (SELECT DISTINCT state_code FROM cases_state_key) k USING 
 GROUP BY 1, 2
 
 -- id: L02
+-- max_rate: 0.00052
 -- sample: SELECT c.ddl_case_id, c.state_code, c.dist_code FROM read_parquet('{cases_2018}') c ANTI JOIN dim_district k USING (state_code, dist_code) LIMIT 3
 -- status: Mitigated
 -- title: District code absent from the district key
@@ -339,6 +377,7 @@ FROM fact f ANTI JOIN dim_district k USING (state_code, dist_code)
 GROUP BY 1, 2
 
 -- id: L03
+-- max_rate: 0
 -- status: Accepted
 -- title: Court code absent from the court key
 -- dimension: Linkage
@@ -351,6 +390,7 @@ FROM fact f ANTI JOIN (SELECT DISTINCT state_code, dist_code, court_no FROM case
 GROUP BY 1, 2
 
 -- id: L04
+-- max_rate: 0
 -- status: Mitigated
 -- title: Case-type code absent from the type key for that year
 -- dimension: Linkage
@@ -363,6 +403,7 @@ WHERE c.type_name IS NOT NULL
 GROUP BY 1, 2
 
 -- id: L05
+-- max_rate: 0
 -- status: Mitigated
 -- title: Purpose code absent from the purpose key for that year
 -- dimension: Linkage
@@ -375,6 +416,7 @@ WHERE c.purpose_name IS NOT NULL
 GROUP BY 1, 2
 
 -- id: L06
+-- max_rate: 0.28
 -- sample: SELECT c.ddl_case_id, c.date_of_filing::VARCHAR AS filed FROM read_parquet('{cases_2012}') c ANTI JOIN acts a USING (ddl_case_id) LIMIT 3
 -- status: Accepted
 -- title: Case with no act or section record
@@ -385,6 +427,7 @@ GROUP BY 1, 2
 SELECT state_code, year, count(*) AS failures FROM fact WHERE NOT has_act_row GROUP BY 1, 2
 
 -- id: L07
+-- max_rate: 0.21
 -- sample: SELECT ddl_case_id FROM acts WHERE right(ddl_case_id, 4) = '2019' LIMIT 3
 -- status: Mitigated
 -- title: Act record with no matching case
@@ -398,6 +441,7 @@ SELECT a.state_code, NULL::INTEGER AS year, a.rows_in_acts - coalesce(m.matched,
 FROM a LEFT JOIN m USING (state_code)
 
 -- id: L08
+-- max_rate: 0.036
 -- sample: SELECT act_s AS raw_label, declared_count::BIGINT AS cases FROM map_act WHERE act_family = 'Unknown' ORDER BY declared_count DESC LIMIT 5
 -- status: Accepted
 -- title: Act label blank, not an act name, or implausible
@@ -408,6 +452,7 @@ FROM a LEFT JOIN m USING (state_code)
 SELECT state_code, year, count(*) AS failures FROM fact WHERE has_act_row AND act_family = 'Unknown' GROUP BY 1, 2
 
 -- id: L09
+-- max_rate: 0.031
 -- sample: SELECT act_s AS raw_label, declared_count::BIGINT AS cases FROM map_act WHERE act_canonical = 'Other / unmapped' ORDER BY declared_count DESC LIMIT 5
 -- status: Open
 -- title: Act label not mapped to a canonical act
@@ -418,6 +463,7 @@ SELECT state_code, year, count(*) AS failures FROM fact WHERE has_act_row AND ac
 SELECT state_code, year, count(*) AS failures FROM fact WHERE act_canonical = 'Other / unmapped' GROUP BY 1, 2
 
 -- id: L10
+-- max_rate: 0.56
 -- sample: SELECT act_s AS raw_label, declared_count::BIGINT AS cases FROM map_act WHERE act_family IN ('Criminal procedure', 'Civil procedure') ORDER BY declared_count DESC LIMIT 5
 -- status: Accepted
 -- title: Filed only under a procedural code (CrPC or CPC)
@@ -428,6 +474,7 @@ SELECT state_code, year, count(*) AS failures FROM fact WHERE act_canonical = 'O
 SELECT state_code, year, count(*) AS failures FROM fact WHERE act_family IN ('Criminal procedure', 'Civil procedure') GROUP BY 1, 2
 
 -- id: L11
+-- max_rate: 0.74
 -- sample: SELECT a.ddl_case_id FROM (SELECT ddl_case_id FROM acts WHERE criminal = 1 AND right(ddl_case_id, 4) = '2014') a ANTI JOIN judge_key j USING (ddl_case_id) LIMIT 3
 -- status: Accepted
 -- title: Criminal case with no judge link
@@ -439,6 +486,7 @@ SELECT state_code, year, count(*) FILTER (NOT has_judge_row) AS failures, count(
 FROM fact WHERE criminal = 1 GROUP BY 1, 2
 
 -- id: L12
+-- max_rate: 0.23
 -- sample: SELECT j.ddl_case_id, j.ddl_filing_judge_id AS filing_judge FROM judge_key j ANTI JOIN judges g ON TRY_CAST(j.ddl_filing_judge_id AS DOUBLE) = g.ddl_judge_id LIMIT 3
 -- status: Mitigated
 -- title: Filing judge missing from the judge table
@@ -452,6 +500,7 @@ WHERE f.has_judge_row
 GROUP BY 1, 2
 
 -- id: L13
+-- max_rate: 0
 -- status: Mitigated
 -- title: Filing date outside the filing judge's tenure
 -- dimension: Consistency
@@ -465,6 +514,7 @@ FROM fact f JOIN judges j ON f.filing_judge = j.ddl_judge_id
 GROUP BY 1, 2
 
 -- id: L14
+-- max_rate: 0.13
 -- sample: SELECT state_name, district_name FROM dim_district WHERE population IS NULL LIMIT 5
 -- status: Accepted
 -- title: Case in a court with no Census 2011 population link
@@ -478,6 +528,7 @@ WHERE d.population IS NULL
 GROUP BY 1, 2
 
 -- id: L15
+-- max_rate: 0
 -- status: Mitigated
 -- title: Judge tenure ends before it starts
 -- dimension: Validity
@@ -488,6 +539,7 @@ SELECT state_code, NULL::INTEGER AS year, count(*) FILTER (end_date < start_date
 FROM judges GROUP BY 1, 2
 
 -- id: L16
+-- max_rate: 0.061
 -- sample: SELECT type_name_s AS raw_label, sum(TRY_CAST(count AS DOUBLE))::BIGINT AS cases FROM map_type WHERE type_category = 'Other / unmapped' GROUP BY 1 ORDER BY 2 DESC LIMIT 5
 -- status: Mitigated
 -- title: Case-type label not mapped to a category
@@ -498,6 +550,7 @@ FROM judges GROUP BY 1, 2
 SELECT state_code, year, count(*) AS failures FROM fact WHERE type_category = 'Other / unmapped' GROUP BY 1, 2
 
 -- id: L17
+-- max_rate: 0.11
 -- sample: SELECT purpose_name_s AS raw_label, sum(TRY_CAST(count AS DOUBLE))::BIGINT AS cases FROM map_purpose WHERE stage = '11 Not a stage / blank' GROUP BY 1 ORDER BY 2 DESC LIMIT 5
 -- status: Accepted
 -- title: Hearing label says nothing about the stage

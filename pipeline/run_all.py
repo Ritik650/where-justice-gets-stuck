@@ -1,6 +1,6 @@
 """Run the whole project in order.
 
-    python -I pipeline/run_all.py                       everything, on all 81M rows (about 10 minutes after download)
+    python -I pipeline/run_all.py                       everything, on all 81M rows (about 35 minutes after download)
     python -I pipeline/run_all.py --skip-download       when data/raw already holds the archives
     python -I pipeline/run_all.py --pilot 01,08         a trial on two states, written to separate folders
 
@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-STEPS = ["load", "standardize", "analysis", "model", "quality", "export_maps", "findings", "scorecard", "recalc_excel", "brief", "write_readme"]
+STEPS = ["load", "transform", "analysis", "model", "quality", "export_maps", "findings", "scorecard", "recalc_excel", "brief", "memo", "write_readme"]
 
 
 def step(name: str, *args: str, env: dict | None = None) -> None:

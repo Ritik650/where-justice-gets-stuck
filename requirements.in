@@ -25,3 +25,9 @@ pytest>=8
 ruff>=0.6
 pyshp>=2.3  # only for pipeline/build_geo.py
 shapely>=2.0  # only for pipeline/build_geo.py
+
+# Transformation and orchestration: dbt models and tests (dbt/), Dagster assets (orchestration/)
+dbt-duckdb>=1.9
+dagster>=1.9
+dagster-dbt>=0.25
+dagster-webserver>=1.9

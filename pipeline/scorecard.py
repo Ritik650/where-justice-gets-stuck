@@ -13,7 +13,7 @@ import xlsxwriter
 from xlsxwriter.utility import xl_col_to_name, xl_rowcol_to_cell
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import MART, OUTPUTS, PARQUET, ROOT, SQL  # noqa: E402
+from common import MAPS, MART, OUTPUTS, ROOT, SQL  # noqa: E402
 from quality import parse_rules  # noqa: E402
 from samples import short_samples  # noqa: E402
 from standardize import ANALYSIS_CUTOFF  # noqa: E402
@@ -29,7 +29,7 @@ DIMENSIONS = ["Completeness", "Validity", "Consistency", "Uniqueness", "Linkage"
 def load_inputs():
     rules = parse_rules(SQL / "dq_rules.sql")
     results = pd.read_parquet(MART / "dq_results.parquet")
-    states = pd.read_parquet(PARQUET / "maps" / "dim_state.parquet").sort_values("state_name")
+    states = pd.read_parquet(MAPS / "dim_state.parquet").sort_values("state_name")
     base = pd.read_parquet(MART / "coverage_state_year.parquet")
     return rules, results, states, base
 
@@ -359,7 +359,7 @@ def run() -> Path:
     cover.freeze_panes(5, 1)
 
     # ------------------------------------------------------------------ act mapping
-    m = pd.read_parquet(PARQUET / "maps" / "map_act.parquet")
+    m = pd.read_parquet(MAPS / "map_act.parquet")
     q3 = pd.read_parquet(MART / "q3_acts.parquet")
     variants = m.groupby("act_canonical").size().rename("variants")
     examples = (m.sort_values("declared_count", ascending=False).groupby("act_canonical")["act_s"]

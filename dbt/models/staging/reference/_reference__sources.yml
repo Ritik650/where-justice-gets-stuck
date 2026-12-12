@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: reference
+    description: Small reference files kept in git under data/external (data/fixture/external for the fixture).
+    meta:
+      external_location: "read_csv('{{ env_var('WJGS_EXTERNAL', '../data/fixture/external' if target.name == 'fixture' else '../data/external') }}/{name}.csv', header = true, all_varchar = true)"
+    tables:
+      - name: census2011_districts_raw
+        description: Census 2011 district populations (see data/external/SOURCES.md).
+      - name: district_crosswalk_overrides
+        description: Hand-checked fixes to DDL's district-to-census crosswalk, with the reason for each.

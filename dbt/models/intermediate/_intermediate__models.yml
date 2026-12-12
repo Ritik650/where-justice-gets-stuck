@@ -1,0 +1,34 @@
+version: 2
+
+models:
+  - name: int_map_act
+    description: Every raw act label with its canonical act and family (rules in pipeline/mappings.py).
+    columns:
+      - name: act
+        data_tests: [unique, not_null]
+  - name: int_map_type
+    description: Every raw case-type label, by code and year, with its proceeding category.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [year, type_name]
+  - name: int_map_purpose
+    description: Every raw hearing-purpose label, by code and year, with its trial stage.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [year, purpose_name]
+  - name: int_map_disp
+    description: Every raw disposition label, by code and year, with its outcome group.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [year, disp_name]
+  - name: int_geography
+    description: Each DDL district with its Census 2011 unit and how the link was made.
+  - name: int_state_population
+    description: Each state with the population of the census units its districts reach.
+  - name: int_dq_case
+    description: >
+      The case table as the case-grain data-quality rules see it: each case, its outcome group, whether it was decided,
+      and the shared dates. A view, so the 48 rule tests scan the Parquet directly.

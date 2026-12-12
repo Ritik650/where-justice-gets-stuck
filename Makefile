@@ -12,7 +12,7 @@ export ML_PROFILE := $(PROFILE)
 export MLFLOW_DISABLE_AGENT_HINT := 1
 ML := $(PYTHON) -X utf8 -m src.ml
 
-.PHONY: all data dq features train evaluate report test lint mlflow manifest site pipeline clean-ml
+.PHONY: all data dq features train evaluate report test lint mlflow manifest site pipeline clean-ml         dbt dbt-fixture dbt-tests dbt-docs dagster dagster-fixture
 
 all: data dq features train evaluate report
 
@@ -46,7 +46,33 @@ test:
 	$(PYTHON) -m pytest tests -q
 
 lint:
-	$(PYTHON) -m ruff check src tests pipeline dashboard
+	$(PYTHON) -m ruff check src tests pipeline dashboard dbt orchestration
+
+## dbt: build the analysis tables with dbt on data/parquet and run the 48 rule tests and the guards
+dbt:
+	$(PYTHON) -I pipeline/transform.py build
+
+## dbt-fixture: the same on the synthetic fixture (generated first), into data/fixture/dbt
+dbt-fixture:
+	$(PYTHON) -X utf8 -m src.ml.fixture
+	$(PYTHON) -I pipeline/transform.py build --fixture
+
+## dbt-tests: regenerate dbt/tests/dq from sql/dq_rules.sql (CI checks they match)
+dbt-tests:
+	$(PYTHON) dbt/generate_dq_tests.py
+
+## dbt-docs: lineage docs as one static page, copied to site/dbt-docs/ for GitHub Pages (make site, then publish_site.py)
+dbt-docs:
+	$(PYTHON) -I pipeline/transform.py docs
+
+## dagster: the Dagster UI on the full data (http://127.0.0.1:3000)
+dagster:
+	$(PYTHON) -m dagster dev -m orchestration.wjgs_orchestration.definitions
+
+## dagster-fixture: the fixture_build job, as CI runs it: fixture -> dbt build (models, tests) -> issue log
+dagster-fixture:
+	$(PYTHON) -I pipeline/transform.py parse --fixture
+	WJGS_PROFILE=fixture $(PYTHON) -m dagster job execute -m orchestration.wjgs_orchestration.definitions -j fixture_build
 
 ## mlflow: load every logged run (reports/experiments.csv) into the local MLflow store; then `mlflow ui --backend-store-uri sqlite:///mlflow.db`
 mlflow:

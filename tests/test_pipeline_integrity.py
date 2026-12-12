@@ -11,9 +11,9 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pipeline"))
-from common import MART, PARQUET, connect, pq  # noqa: E402
+from common import DERIVED, MART, connect, fact_case_sql, pq  # noqa: E402
 
-needs_build = pytest.mark.skipif(not (PARQUET / "fact_case").exists(), reason="row-level build not present")
+needs_build = pytest.mark.skipif(not (DERIVED / "fact_case").exists(), reason="row-level build not present")
 
 
 @pytest.fixture(scope="module")
@@ -24,7 +24,7 @@ def con():
 @needs_build
 def test_every_case_reaches_the_analysis_table(con):
     cases = con.execute(f"SELECT count(*) FROM read_parquet('{pq('cases/cases_*.parquet')}')").fetchone()[0]
-    fact = con.execute(f"SELECT count(*) FROM read_parquet('{pq('fact_case/fact_case_*.parquet')}')").fetchone()[0]
+    fact = con.execute(f"SELECT count(*) FROM {fact_case_sql()}").fetchone()[0]
     assert cases == fact == 80_935_944
 
 
@@ -41,14 +41,14 @@ def test_act_links_are_not_lost_in_the_join(con):
         SELECT count(*) FROM read_parquet('{pq('acts_sections.parquet')}')
         WHERE right(ddl_case_id, 4) NOT IN ('2019', '2020')
     """).fetchone()[0]
-    linked = con.execute(f"SELECT count(*) FROM read_parquet('{pq('fact_case/fact_case_*.parquet')}') WHERE has_act_row").fetchone()[0]
+    linked = con.execute(f"SELECT count(*) FROM {fact_case_sql()} WHERE has_act_row").fetchone()[0]
     assert linked / in_scope > 0.97
 
 
 @needs_build
 def test_judge_links_are_not_lost_in_the_join(con):
     keys = con.execute(f"SELECT count(*) FROM read_parquet('{pq('keys/judge_case_merge_key.parquet')}')").fetchone()[0]
-    linked = con.execute(f"SELECT count(*) FROM read_parquet('{pq('fact_case/fact_case_*.parquet')}') WHERE has_judge_row").fetchone()[0]
+    linked = con.execute(f"SELECT count(*) FROM {fact_case_sql()} WHERE has_judge_row").fetchone()[0]
     assert linked / keys > 0.99
 
 

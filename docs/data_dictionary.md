@@ -73,8 +73,11 @@ Links cases to judges with `ddl_case_id`, `ddl_filing_judge_id` and `ddl_decisio
 
 ## Tables built by this project
 
+Built by the dbt project in [dbt/](../dbt/) (lineage docs: <https://ritik650.github.io/where-justice-gets-stuck/dbt-docs/>).
+
 ### `fact_case` — one row per case, no case ID
 
+dbt model `fct_case`, written as Parquet partitioned by filing year (`data/parquet/fact_case/year=2010/` ... `year=2018/`).
 The source columns above, minus the ID and raw codes, plus:
 
 | Column | Meaning |
@@ -98,6 +101,9 @@ Added on top of it in the view `base` (`pipeline/analysis.py`):
 | `case_family` | Criminal, civil or unknown, from the act, then from the case-type label |
 
 ### `dim_district` — 630 rows
+
+dbt model `dim_district`, from `int_geography` (a Python model calling `pipeline/standardize.py`). `dim_state` sums the
+census units each state's districts reach. The four `map_*` tables are dbt models too, one row per raw label.
 
 Each DDL district and its Census 2011 unit, with `link_type` recording how the link was made: `ddl_crosswalk`, `renamed`, `court_seat`, `carved_after_2011`, `listed_under_other_state` or `non_territorial`.
 

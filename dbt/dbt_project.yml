@@ -1,0 +1,54 @@
+# dbt project for Where Justice Gets Stuck: typed Parquet -> staging views -> mapping and geography tables -> the
+# analysis table fct_case, written back to Parquet for the Python analysis, the dashboard and the delay-risk model.
+#
+#   cd dbt && dbt build --profiles-dir .            the full data (data/parquet), 81M cases
+#   make dbt-fixture                                the synthetic fixture, as CI runs it
+#
+# Paths come from environment variables so one project serves both (see macros/paths.sql):
+#   WJGS_RAW       typed Parquet from pipeline/load.py           default ../data/parquet
+#   WJGS_OUT       where the marts are written as Parquet        default ../data/parquet
+#   WJGS_EXTERNAL  Census 2011 and the district crosswalk CSVs    default ../data/external
+
+name: wjgs
+version: "1.0.0"
+config-version: 2
+profile: wjgs
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages", "logs"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  # The two dates every rule and metric shares. pipeline/standardize.py holds the same values for the Python steps,
+  # and tests/test_dbt_project.py checks that they agree.
+  analysis_cutoff: "2018-12-31"
+  collection_end: "2020-12-31"
+
+models:
+  wjgs:
+    +persist_docs:
+      relation: true
+      columns: true
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: table
+      +schema: intermediate
+    marts:
+      +materialized: external
+      +schema: marts
+
+data_tests:
+  wjgs:
+    dq:
+      +tags: ["dq_rule"]
+      +store_failures: true
+      +schema: dq
+    guards:
+      +tags: ["guard"]

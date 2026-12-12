@@ -42,8 +42,11 @@ def main() -> None:
             git("worktree", "add", str(worktree), BRANCH)
         else:
             git("worktree", "add", "--orphan", "-b", BRANCH, str(worktree))
+        # The dbt lineage docs (dbt-docs/) are built separately (make dbt-docs); keep the published copy unless a new
+        # one is in site/.
+        keep = {".git"} | ({"dbt-docs"} if not (SITE / "dbt-docs").exists() else set())
         for item in worktree.iterdir():
-            if item.name != ".git":
+            if item.name not in keep:
                 shutil.rmtree(item) if item.is_dir() else item.unlink()
         shutil.copytree(SITE, worktree, dirs_exist_ok=True)
         git("add", "-A", cwd=worktree)

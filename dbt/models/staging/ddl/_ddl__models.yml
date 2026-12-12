@@ -1,0 +1,32 @@
+version: 2
+
+models:
+  - name: stg_ddl__cases
+    description: One row per case, typed at load. The case ID stays here and is dropped from fct_case.
+    columns:
+      - name: ddl_case_id
+        description: DDL's case ID. Its last four digits often differ from the filing year; use `year`.
+      - name: year
+        description: Filing year, 2010-2018.
+        data_tests:
+          - not_null
+  - name: stg_ddl__acts_sections
+    description: The act and section of each case that has an act record.
+  - name: stg_ddl__judge_case_merge
+    description: Case-to-judge links, with the posting IDs cast to numbers for joining.
+  - name: stg_ddl__judges
+    description: Judge postings with tenure dates parsed from DD-MM-YYYY.
+  - name: stg_ddl__act_key
+    description: Raw act labels, as text.
+  - name: stg_ddl__type_name_key
+    description: Raw case-type labels by code and year, as text.
+  - name: stg_ddl__purpose_name_key
+    description: Raw hearing-purpose labels by code and year, as text.
+  - name: stg_ddl__disp_name_key
+    description: Raw disposition labels by code and year, as text.
+  - name: stg_ddl__state_key
+    description: State codes and names.
+  - name: stg_ddl__district_key
+    description: District codes, names and DDL's Census 2011 link.
+  - name: stg_ddl__court_key
+    description: Court codes within each district.
