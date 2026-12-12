@@ -1,0 +1,7 @@
+version: 2
+
+models:
+  - name: stg_reference__census_districts
+    description: Census 2011 district rows, as text.
+  - name: stg_reference__crosswalk_overrides
+    description: Manual district-crosswalk fixes, as text.

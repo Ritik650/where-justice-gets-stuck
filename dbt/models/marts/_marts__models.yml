@@ -1,0 +1,68 @@
+version: 2
+
+models:
+  - name: fct_case
+    description: >
+      The analysis table: one row per case (80,935,944 in the full data), no case ID, with the standardised case type,
+      stage, outcome and act. Written as Parquet partitioned by filing year to fact_case/year=YYYY/. Read by
+      pipeline/analysis.py (survival curves, the questions) and pipeline/quality.py.
+    columns:
+      - name: year
+        description: Filing year, the partition key.
+        data_tests: [not_null]
+      - name: state_code
+        data_tests: [not_null]
+      - name: type_category
+        description: Standardised proceeding type.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Bail', 'Cheque bounce (NI Act)', 'Civil misc. / appeal', 'Civil suit', 'Criminal misc. / appeal',
+                         'Criminal trial (magistrate)', 'Execution', 'Family / matrimonial', 'Motor accident claim',
+                         'Other / unmapped', 'Sessions trial', 'Traffic / petty offence']
+      - name: stage
+        description: Standardised stage of the last or next hearing.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['1 Admission / first hearing', '2 Summons / notice / service', '3 Appearance of parties',
+                         '4 Pleadings / charge', '5 Evidence', '6 Arguments', '7 Judgment / orders',
+                         '8 Interim / miscellaneous', '9 Lok Adalat / settlement', '10 Unspecified hearing',
+                         '11 Not a stage / blank']
+      - name: disp_group
+        description: Standardised outcome group; Missing when the case has no recorded outcome.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Admission / plea', "Generic ''disposed''", 'Interim order', 'Merits', 'Missing', 'Settled / ADR',
+                         'Transferred / committed', 'Withdrawn / lapsed']
+      - name: act_family
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Civil and property', 'Civil procedure', 'Commercial', 'Criminal procedure',
+                         'Evidence and limitation', 'Excise and liquor', 'Family', 'Labour', 'Other', 'Penal',
+                         'Regulatory offences', 'Road traffic', 'Special criminal', 'Unknown']
+      - name: has_act_row
+        description: Whether the case has an act record.
+      - name: has_judge_row
+        description: Whether the case links to a judge posting (criminal cases only, in DDL).
+  - name: dim_district
+    description: Each DDL district and its Census 2011 unit; `link_type` records how the link was made.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [state_code, dist_code]
+  - name: dim_state
+    description: Each state with the population of the census units its districts reach.
+    columns:
+      - name: state_code
+        data_tests: [unique, not_null]
+  - name: map_act
+    description: Raw act label -> canonical act and family. Also exported to data/mart/map_act.csv for review.
+  - name: map_type
+    description: Raw case-type label -> proceeding category, by code and year.
+  - name: map_purpose
+    description: Raw hearing-purpose label -> trial stage, by code and year.
+  - name: map_disp
+    description: Raw disposition label -> outcome group, by code and year.

@@ -1,7 +1,7 @@
 """Step `make data`: make sure the profile's source Parquet exists.
 
 full     Reuses data/parquet when it is already built. Otherwise downloads the DDL archive (5.1 GB stream) if
-         data/raw is empty, then runs pipeline/load.py and pipeline/standardize.py, the existing project's loaders.
+         data/raw is empty, then runs pipeline/load.py and pipeline/transform.py (dbt), the existing project's loaders.
 fixture  Generates the synthetic fixture (src/ml/fixture.py) in a few seconds.
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ def run(s: Settings) -> None:
         if not (ROOT / "data" / "raw" / "ddl" / "manifest.json").exists():
             pipeline_step("download_ddl")
         pipeline_step("load")
-    pipeline_step("standardize")
+    pipeline_step("transform")
     still = missing(s)
     if still:
         raise SystemExit(f"still missing after the pipeline ran: {still}")

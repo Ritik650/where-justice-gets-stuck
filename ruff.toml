@@ -1,6 +1,8 @@
 # Lint settings for `make lint` and CI. Pinned here so a user-level ruff config cannot change the result.
 line-length = 160
 target-version = "py313"
+# dbt writes compiled copies of the Python models here.
+extend-exclude = ["dbt/target", "dbt/logs", "dbt/dbt_packages"]
 
 [lint]
 # pycodestyle errors and warnings that matter, pyflakes, and import sorting.

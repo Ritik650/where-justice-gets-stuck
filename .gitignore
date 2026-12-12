@@ -22,3 +22,10 @@ mlruns/
 mlflow.db
 # The static copy of the dashboard, built by pipeline/build_site.py and published to the gh-pages branch.
 site/
+# dbt and Dagster working files: compiled SQL, run logs, the DuckDB file, local Dagster storage.
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml
+.tmp_dagster_home_*/
+dagster_home/

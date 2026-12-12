@@ -1,0 +1,52 @@
+version: 2
+
+sources:
+  - name: ddl
+    description: >
+      Development Data Lab's eCourts case records, filed 2010-2018, as typed Parquet written by pipeline/load.py.
+      Case files are one Parquet file per filing year; key tables are kept as text, exactly as DDL ships them.
+    meta:
+      external_location: "read_parquet('{{ env_var('WJGS_RAW', '../data/fixture/parquet' if target.name == 'fixture' else '../data/parquet') }}/{name}.parquet')"
+    tables:
+      - name: cases
+        description: One row per case, one Parquet file per filing year (80,935,944 rows in the full data).
+        meta:
+          external_location: "read_parquet('{{ env_var('WJGS_RAW', '../data/fixture/parquet' if target.name == 'fixture' else '../data/parquet') }}/cases/cases_*.parquet')"
+      - name: acts_sections
+        description: The act and section a case was filed under; at most one row per case.
+      - name: judge_case_merge_key
+        description: Links criminal cases to the judge postings that filed and decided them.
+        meta:
+          external_location: "read_parquet('{{ env_var('WJGS_RAW', '../data/fixture/parquet' if target.name == 'fixture' else '../data/parquet') }}/keys/{name}.parquet')"
+      - name: judges_clean
+        description: One row per judge posting, with tenure dates written DD-MM-YYYY.
+        meta:
+          external_location: "read_parquet('{{ env_var('WJGS_RAW', '../data/fixture/parquet' if target.name == 'fixture' else '../data/parquet') }}/keys/{name}.parquet')"
+      - name: act_key
+        description: Raw act labels, one row per act code.
+        meta:
+          external_location: "read_parquet('{{ env_var('WJGS_RAW', '../data/fixture/parquet' if target.name == 'fixture' else '../data/parquet') }}/keys/{name}.parquet')"
+      - name: type_name_key
+        description: Raw case-type labels, keyed on code and year.
+        meta:
+          external_location: "read_parquet('{{ env_var('WJGS_RAW', '../data/fixture/parquet' if target.name == 'fixture' else '../data/parquet') }}/keys/{name}.parquet')"
+      - name: purpose_name_key
+        description: Raw hearing-purpose labels, keyed on code and year.
+        meta:
+          external_location: "read_parquet('{{ env_var('WJGS_RAW', '../data/fixture/parquet' if target.name == 'fixture' else '../data/parquet') }}/keys/{name}.parquet')"
+      - name: disp_name_key
+        description: Raw disposition labels, keyed on code and year.
+        meta:
+          external_location: "read_parquet('{{ env_var('WJGS_RAW', '../data/fixture/parquet' if target.name == 'fixture' else '../data/parquet') }}/keys/{name}.parquet')"
+      - name: cases_state_key
+        description: State codes and names.
+        meta:
+          external_location: "read_parquet('{{ env_var('WJGS_RAW', '../data/fixture/parquet' if target.name == 'fixture' else '../data/parquet') }}/keys/{name}.parquet')"
+      - name: cases_district_key
+        description: District codes and names, with DDL's link to Census 2011 districts.
+        meta:
+          external_location: "read_parquet('{{ env_var('WJGS_RAW', '../data/fixture/parquet' if target.name == 'fixture' else '../data/parquet') }}/keys/{name}.parquet')"
+      - name: cases_court_key
+        description: Court codes within each district.
+        meta:
+          external_location: "read_parquet('{{ env_var('WJGS_RAW', '../data/fixture/parquet' if target.name == 'fixture' else '../data/parquet') }}/keys/{name}.parquet')"

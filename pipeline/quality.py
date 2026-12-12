@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import MART, PARQUET, SQL, YEARS, connect, pq  # noqa: E402
+from common import MART, PARQUET, SQL, YEARS, built, connect, fact_case_sql, pq  # noqa: E402
 from standardize import ANALYSIS_CUTOFF, COLLECTION_END  # noqa: E402
 
 SAMPLE_FIELDS = ("ddl_case_id, state_code, year, date_of_filing, date_of_decision, date_first_list, "
@@ -51,13 +51,13 @@ def parse_rules(path: Path) -> list[Rule]:
 
 def register_views(con) -> None:
     con.execute(f"CREATE OR REPLACE VIEW cases AS SELECT * FROM read_parquet('{pq('cases/cases_*.parquet')}')")
-    con.execute(f"CREATE OR REPLACE VIEW fact AS SELECT * FROM read_parquet('{pq('fact_case/fact_case_*.parquet')}')")
-    con.execute(f"CREATE OR REPLACE VIEW map_type AS SELECT * FROM read_parquet('{pq('maps/map_type.parquet')}')")
-    con.execute(f"CREATE OR REPLACE VIEW map_purpose AS SELECT * FROM read_parquet('{pq('maps/map_purpose.parquet')}')")
-    con.execute(f"CREATE OR REPLACE VIEW map_disp AS SELECT * FROM read_parquet('{pq('maps/map_disp.parquet')}')")
-    con.execute(f"CREATE OR REPLACE VIEW map_act AS SELECT * FROM read_parquet('{pq('maps/map_act.parquet')}')")
+    con.execute(f"CREATE OR REPLACE VIEW fact AS SELECT * FROM {fact_case_sql()}")
+    con.execute(f"CREATE OR REPLACE VIEW map_type AS SELECT * FROM read_parquet('{built('maps/map_type.parquet')}')")
+    con.execute(f"CREATE OR REPLACE VIEW map_purpose AS SELECT * FROM read_parquet('{built('maps/map_purpose.parquet')}')")
+    con.execute(f"CREATE OR REPLACE VIEW map_disp AS SELECT * FROM read_parquet('{built('maps/map_disp.parquet')}')")
+    con.execute(f"CREATE OR REPLACE VIEW map_act AS SELECT * FROM read_parquet('{built('maps/map_act.parquet')}')")
     con.execute(f"CREATE OR REPLACE VIEW judge_key AS SELECT * FROM read_parquet('{pq('keys/judge_case_merge_key.parquet')}')")
-    con.execute(f"CREATE OR REPLACE VIEW dim_district AS SELECT * FROM read_parquet('{pq('maps/dim_district.parquet')}')")
+    con.execute(f"CREATE OR REPLACE VIEW dim_district AS SELECT * FROM read_parquet('{built('maps/dim_district.parquet')}')")
     con.execute(f"CREATE OR REPLACE VIEW cases_state_key AS SELECT * FROM read_parquet('{pq('keys/cases_state_key.parquet')}')")
     con.execute(f"CREATE OR REPLACE VIEW cases_court_key AS SELECT * FROM read_parquet('{pq('keys/cases_court_key.parquet')}')")
     acts = PARQUET / "acts_sections.parquet"

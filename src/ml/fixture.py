@@ -203,7 +203,7 @@ def generate(out: Path, seed: int = SEED) -> dict:
         ("ddl_case_id", pa.string()), ("act", pa.int32()), ("section", pa.int64()), ("bailable_ipc", pa.string()),
         ("number_sections_ipc", pa.int16()), ("criminal", pa.int8())]))
 
-    # Key and mapping tables, in the shapes pipeline/load.py and pipeline/standardize.py write.
+    # Key and mapping tables, in the shapes pipeline/load.py and the dbt models (dbt/) write.
     write(pd.DataFrame({"section_s": list(SECTIONS.values()), "count": "1", "section": [str(k) for k in SECTIONS]}),
           out / "keys" / "section_key.parquet")
     court_rows = []
@@ -247,7 +247,67 @@ def generate(out: Path, seed: int = SEED) -> dict:
     flags["suspect_closure_records"] = (dim["state_code"] == SUSPECT[0]) & (dim["dist_code"] == SUSPECT[1])
     flags["low_volume"] = False
     write(flags, out / "q5_districts.parquet")
+    write_raw_keys(out, cases)
     return {"cases": int(len(cases)), "courts": len(STATES) * len(DISTRICTS) * len(COURTS)}
+
+
+def write_raw_keys(out: Path, cases: pd.DataFrame) -> None:
+    """The raw DDL key tables and reference files that the dbt project (dbt/) builds from.
+
+    The maps above are what pipeline/standardize.py used to write. dbt derives its own from these raw keys with
+    the real mapping rules, into a separate folder, so the ML fixture's recorded results do not change. Everything
+    here is deterministic and draws nothing from the random generator, for the same reason. All columns are text,
+    as pipeline/load.py writes key tables.
+    """
+    keys = out / "keys"
+
+    def coded(code_col: str, label_col: str, table: dict) -> pd.DataFrame:
+        rows = [(str(y), str(c), v[0]) for y in YEARS for c, v in table.items()]
+        return pd.DataFrame(rows, columns=["year", code_col, label_col]).assign(count="1")
+
+    write(coded("type_name", "type_name_s", CASE_TYPES), keys / "type_name_key.parquet")
+    write(coded("purpose_name", "purpose_name_s", PURPOSES), keys / "purpose_name_key.parquet")
+    write(coded("disp_name", "disp_name_s", DISPOSITIONS), keys / "disp_name_key.parquet")
+    write(pd.DataFrame({"act": [str(k) for k in ACTS], "act_s": [v[0] for v in ACTS.values()], "count": "1"}),
+          keys / "act_key.parquet")
+    write(pd.DataFrame([(str(y), s, name) for y in YEARS for s, (name, _) in STATES.items()],
+                       columns=["year", "state_code", "state_name"]), keys / "cases_state_key.parquet")
+    district_rows, census_rows = [], []
+    for s_idx, (state, (state_name, _)) in enumerate(STATES.items()):
+        for d_idx, district in enumerate(DISTRICTS):
+            pc11 = 9001 + s_idx * len(DISTRICTS) + d_idx
+            census_rows.append({"District code": str(pc11), "State name": state_name.upper(), "District name": district,
+                                "Population": str(500_000 + 125_000 * d_idx + 250_000 * s_idx)})
+            for year in YEARS:
+                district_rows.append({"year": str(year), "state_code": state, "state_name": state_name,
+                                      "dist_code": f"{d_idx + 1:02d}", "district_name": district,
+                                      "pc11_district_id": str(pc11)})
+    # The last district is a statewide tribunal with no place, so the crosswalk override path runs too.
+    tribunal = (list(STATES)[-1], f"{len(DISTRICTS):02d}")
+    district_rows = [{**r, "pc11_district_id": "" if (r["state_code"], r["dist_code"]) == tribunal else r["pc11_district_id"]}
+                     for r in district_rows]
+    write(pd.DataFrame(district_rows), keys / "cases_district_key.parquet")
+
+    # Judges: one posting per court, covering every filing date. DDL links judges to criminal cases only, and to
+    # about two in three of them; every third criminal case here has no link.
+    courts = sorted({(s, d, c) for s, d, c in zip(cases.state_code, cases.dist_code, cases.court_no)})
+    judge_id = {court: str(1000 + i) for i, court in enumerate(courts)}
+    write(pd.DataFrame([{"ddl_judge_id": judge_id[(s, d, c)], "state_code": s, "dist_code": d, "court_no": c,
+                         "judge_position": COURTS[c][0].lower(), "female_judge": str(i % 2),
+                         "start_date": "01-01-2009", "end_date": "31-12-2020" if i % 5 else ""}
+                        for i, (s, d, c) in enumerate(courts)]), keys / "judges_clean.parquet")
+    criminal = cases["type_name"].map(lambda t: CASE_TYPES[t][5] == 1)
+    linked = cases[criminal & (cases.index % 3 != 0)]
+    judge = [judge_id[(s, d, c)] for s, d, c in zip(linked.state_code, linked.dist_code, linked.court_no)]
+    write(pd.DataFrame({"ddl_case_id": linked["ddl_case_id"].to_numpy(), "ddl_filing_judge_id": judge,
+                        "ddl_decision_judge_id": [j if pd.notna(dec) else "" for j, dec in zip(judge, linked["date_of_decision"])]}),
+          keys / "judge_case_merge_key.parquet")
+
+    ref = out.parent / "external"
+    ref.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(census_rows).to_csv(ref / "census2011_districts_raw.csv", index=False)
+    pd.DataFrame([{"state_code": tribunal[0], "dist_code": tribunal[1], "ddl_name": DISTRICTS[-1], "census_state": "",
+                   "census_district": "", "link_type": "non_territorial"}]).to_csv(ref / "district_crosswalk_overrides.csv", index=False)
 
 
 def main() -> None:
